@@ -1,0 +1,24 @@
+# Les étapes du pipeline : leurs entrées et leur matérialisation.
+# L'ordre d'écriture n'a pas d'importance : l'ordre d'exécution est déduit des entrées.
+
+
+
+[observations]
+entrees =["amont.interface_observations"]
+materialisation = "vue"
+
+[change_mensuel]
+entrees =["observations"]
+familles = ["FX"]
+materialisation ="partition"
+partition="mois"
+
+[panier_detail]
+entrees = ["change_mensuel"]
+fichiers = ["reference/panier.csv"]
+materialisation = "partition"
+partition = "mois"
+
+
+[panier_total]
+entrees = ["panier_detail"]
