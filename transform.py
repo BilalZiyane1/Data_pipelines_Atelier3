@@ -18,10 +18,15 @@ def show(name, kind, months, rows):
         print(f"{name:<26} {kind:<11} rien à faire")
     else:
         print(f"{name:<26} {kind:<11} {rows:>5} lignes   {periods(kind, months)}".rstrip())
-        
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
+    parser.add_argument("--full", action="store_true", help="recalcule tout, sauf les instantanés")
     parser.add_argument("--date", type=date.fromisoformat, help="la date du passage, aujourd'hui par défaut")
     args = parser.parse_args()
-    for r in run(args.date):
+    mode = "full" if args.full else "incremental"
+    batches, results = run(mode, run_date=args.date)
+    if mode == "incremental":
+        print(f"{len(batches)} lot(s) à prendre en compte")
+    for r in results:
         show(*r)

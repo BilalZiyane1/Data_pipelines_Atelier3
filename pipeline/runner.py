@@ -5,6 +5,9 @@ from pipeline.contract import check
 from pipeline.graph import check_graph, load_models, order
 from pipeline.materialize import materialize
 from pipeline.store import connect
+from pipeline.materialize import materialize
+from pipeline.state import new_batches, save_state, touched_months
+from pipeline.store import connect, exists
 
 MONTHS = """SELECT DISTINCT split_part(indicator, '_', 1), date_trunc('month', period)::DATE
             FROM amont.interface_observations"""
@@ -16,16 +19,48 @@ def all_months(con):
     for family, month in con.execute(MONTHS).fetchall():
         months.setdefault(family, set()).add(month)
     return months
-def run(run_date=None, database=None):
+
+def run(mode="incremental", run_date=None, database=None):
     con = connect(database)
     check(con)                                                         # 1. le contrat, avant tout calcul
     models = load_models()
     check_graph(models)                                                # 2. le graphe
-    known = set().union(*all_months(con).values())
+    everything = all_months(con)
+    batches = []
+    if mode == "full":
+        touched = everything
+    else:
+        batches = new_batches(con)                                     # 4. ce que l'amont a publié
+        touched = touched_months(con, batches)
+    known = set().union(*everything.values(), *touched.values())
+    complete = plan(models, everything, known)
+    first = {n: complete[n] for n in complete if not exists(con, "travail", n)}   # une étape nouvelle calcule tout
+    todo = plan(models, touched, known, first)
     results = []
     for name in order(models):
         kind = models[name]["materialisation"]
-        rows = materialize(con, models[name], models[name]["sql"], known, run_date or date.today(), full=True)   # 3.
-        results.append((name, kind, known, rows))
+        if kind not in ("vue", "instantane") and not todo[name]:
+            results.append((name, kind, set(), None))
+            continue
+        rows = materialize(con, models[name], models[name]["sql"], todo.get(name), run_date or date.today(), mode == "full")   # 3.
+        results.append((name, kind, todo.get(name, set()), rows))
+    save_state(con)
     con.close()
-    return results
+    return batches, results
+
+
+def plan(models, touched, known, start=None):
+    """Les mois à recalculer pour chaque étape, en descendant le graphe."""
+    todo = dict(start or {})
+    for name in order(models):
+        if name in todo or name == "observations":
+            continue
+        model, months = models[name], set()
+        for parent in model["entrees"]:
+            if parent == "observations":
+                for family in model.get("familles", touched):
+                    months.update(touched.get(family, set()))
+            else:
+                months.update(todo.get(parent, set()))
+        todo[name] = months
+    return todo
