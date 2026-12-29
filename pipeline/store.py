@@ -3,6 +3,9 @@ import tomllib
 from pathlib import Path
 
 import duckdb
+import tomllib
+from contextlib import contextmanager
+from pathlib import Path
 
 CONFIG = tomllib.loads(Path("transform.toml").read_text(encoding="utf-8"))
 
@@ -14,3 +17,18 @@ def connect(database=None):
     con.execute("CREATE SCHEMA IF NOT EXISTS travail")
     con.execute("CREATE SCHEMA IF NOT EXISTS publie")
     return con
+@contextmanager
+def transaction(con):
+    """Tout ce qui est écrit dans le bloc est validé ensemble, ou pas du tout."""
+    con.execute("BEGIN TRANSACTION")
+    try:
+        yield
+        con.execute("COMMIT")
+    except Exception:
+        con.execute("ROLLBACK")
+        raise
+
+
+def exists(con, schema, name):
+    return con.execute("SELECT count(*) FROM information_schema.tables WHERE table_catalog = current_database() "
+                       "AND table_schema = ? AND table_name = ?", [schema, name]).fetchone()[0] > 0
