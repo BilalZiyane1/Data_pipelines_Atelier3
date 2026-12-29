@@ -7,6 +7,8 @@ from pipeline.materialize import materialize
 from pipeline.publish import audit, publish
 from pipeline.state import new_batches, touched_months
 from pipeline.store import connect, exists
+from pipeline.lineage import code_versions, save_versions, stamp
+from pipeline.materialize import materialize
 
 
 MONTHS = """SELECT DISTINCT split_part(indicator, '_', 1), date_trunc('month', period)::DATE
@@ -41,17 +43,21 @@ def run(mode="incremental", model=None, start=None, end=None, run_date=None, dat
         first = {model: in_period(complete[model], start, end)}
     first.update({n: complete[n] for n in complete if not exists(con, "travail", n)})   # une étape nouvelle calcule tout
     todo = plan(models, touched, known, first)
+    versions = code_versions(models)                                   # 8. la version de chaque règle
     results, computed = [], []
     for name in order(models):
         kind = models[name]["materialisation"]
         if kind not in ("vue", "instantane") and not todo[name]:
             results.append((name, kind, set(), None))
             continue
-        rows = materialize(con, models[name], models[name]["sql"], todo.get(name), run_date or date.today(), mode == "full")   # 3.
+        
+        sql = models[name]["sql"] if kind == "vue" else stamp(models[name]["sql"], versions[name])
+        rows = materialize(con, models[name], sql, todo.get(name), run_date or date.today(), mode == "full")   # 3.
         results.append((name, kind, todo.get(name, set()), rows))
         if kind != "vue":
             computed.append(name)
     audit(con)                                                         # 7. contrôler, puis tout publier
+    save_versions(con, models, versions)
     publish(con, computed, keep_state=mode != "replay")
     con.close()
     return batches, results

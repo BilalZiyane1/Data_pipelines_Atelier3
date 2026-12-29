@@ -9,8 +9,8 @@ from pipeline.store import connect
 SCHEMA = "publie"
 WITNESS = Path("var/temoin.duckdb")
 def differences(con, name):
-    """Les lignes présentes d'un seul côté."""
-    ours, full = f"SELECT * FROM {SCHEMA}.{name}", f"SELECT * FROM temoin.{SCHEMA}.{name}"
+    """Les lignes présentes d'un seul côté, sans l'heure du calcul."""
+    ours, full = f"SELECT * EXCLUDE (calcule_le) FROM {SCHEMA}.{name}", f"SELECT * EXCLUDE (calcule_le) FROM temoin.{SCHEMA}.{name}"
     return con.execute(f"SELECT count(*) FROM (({ours} EXCEPT {full}) UNION ALL ({full} EXCEPT {ours}))").fetchone()[0]
 
 WITNESS.unlink(missing_ok=True)
