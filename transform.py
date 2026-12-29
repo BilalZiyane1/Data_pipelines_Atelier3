@@ -22,10 +22,14 @@ def show(name, kind, months, rows):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--full", action="store_true", help="recalcule tout, sauf les instantanés")
+    parser.add_argument("--replay", action="store_true", help="rejoue une période ou une branche du graphe")
+    parser.add_argument("--from", dest="start", type=date.fromisoformat)
+    parser.add_argument("--to", dest="end", type=date.fromisoformat)
+    parser.add_argument("--model", help="avec --replay : cette étape et celles qui en dépendent")
     parser.add_argument("--date", type=date.fromisoformat, help="la date du passage, aujourd'hui par défaut")
     args = parser.parse_args()
-    mode = "full" if args.full else "incremental"
-    batches, results = run(mode, run_date=args.date)
+    mode = "full" if args.full else "replay" if args.replay else "incremental"
+    batches, results = run(mode, args.model, args.start, args.end, args.date)
     if mode == "incremental":
         print(f"{len(batches)} lot(s) à prendre en compte")
     for r in results:

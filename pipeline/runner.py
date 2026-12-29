@@ -19,22 +19,27 @@ def all_months(con):
     for family, month in con.execute(MONTHS).fetchall():
         months.setdefault(family, set()).add(month)
     return months
-
-def run(mode="incremental", run_date=None, database=None):
+def in_period(months, start, end):
+    return {m for m in months if (start is None or m >= start.replace(day=1)) and (end is None or m <= end)}
+def run(mode="incremental", model=None, start=None, end=None, run_date=None, database=None):
     con = connect(database)
     check(con)                                                         # 1. le contrat, avant tout calcul
     models = load_models()
     check_graph(models)                                                # 2. le graphe
     everything = all_months(con)
-    batches = []
+    batches, first = [], {}
     if mode == "full":
         touched = everything
+    elif mode == "replay":
+        touched = {} if model else {f: in_period(m, start, end) for f, m in everything.items()}
     else:
         batches = new_batches(con)                                     # 4. ce que l'amont a publié
         touched = touched_months(con, batches)
     known = set().union(*everything.values(), *touched.values())
     complete = plan(models, everything, known)
-    first = {n: complete[n] for n in complete if not exists(con, "travail", n)}   # une étape nouvelle calcule tout
+    if model:                                                          # 6. rejeu d'une branche
+        first = {model: in_period(complete[model], start, end)}
+    first.update({n: complete[n] for n in complete if not exists(con, "travail", n)})   # une étape nouvelle calcule tout
     todo = plan(models, touched, known, first)
     results = []
     for name in order(models):
@@ -44,7 +49,8 @@ def run(mode="incremental", run_date=None, database=None):
             continue
         rows = materialize(con, models[name], models[name]["sql"], todo.get(name), run_date or date.today(), mode == "full")   # 3.
         results.append((name, kind, todo.get(name, set()), rows))
-    save_state(con)
+    if mode != "replay":
+        save_state(con)
     con.close()
     return batches, results
 
