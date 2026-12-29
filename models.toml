@@ -35,6 +35,7 @@ entrees = ["observations"]
 familles = ["IPC"]
 materialisation = "partition"
 partition = "mois"
+decalages = [0, 1, 12]     # un mois sert aussi au mois suivant et au même mois de l'année suivante
 
 [prix_annuels]
 entrees = ["prix_mensuels"]

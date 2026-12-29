@@ -63,4 +63,17 @@ def plan(models, touched, known, start=None):
             else:
                 months.update(todo.get(parent, set()))
         todo[name] = months
+        todo[name] = widen(model, months, known)
     return todo
+def shift(month, n):
+    years, index = divmod(month.month - 1 + n, 12)
+    return date(month.year + years, index + 1, 1)
+
+
+def widen(model, months, known):
+    """Les mois qui dépendent de ceux-ci : les décalages déclarés, puis l'année entière si l'étape est annuelle."""
+    wide = {shift(m, n) for m in months for n in model.get("decalages", [0])}
+    if model.get("partition") == "annee":
+        years = {m.year for m in wide}
+        wide = {m for m in known if m.year in years}
+    return wide & known
