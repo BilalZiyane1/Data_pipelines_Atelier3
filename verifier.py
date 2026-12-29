@@ -6,7 +6,7 @@ from pipeline.graph import load_models
 from pipeline.runner import run
 from pipeline.store import connect
 
-SCHEMA = "travail"
+SCHEMA = "publie"
 WITNESS = Path("var/temoin.duckdb")
 def differences(con, name):
     """Les lignes présentes d'un seul côté."""

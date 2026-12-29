@@ -4,10 +4,10 @@ from datetime import date
 from pipeline.contract import check
 from pipeline.graph import check_graph, load_models, order
 from pipeline.materialize import materialize
-from pipeline.store import connect
-from pipeline.materialize import materialize
-from pipeline.state import new_batches, save_state, touched_months
+from pipeline.publish import audit, publish
+from pipeline.state import new_batches, touched_months
 from pipeline.store import connect, exists
+
 
 MONTHS = """SELECT DISTINCT split_part(indicator, '_', 1), date_trunc('month', period)::DATE
             FROM amont.interface_observations"""
@@ -41,7 +41,7 @@ def run(mode="incremental", model=None, start=None, end=None, run_date=None, dat
         first = {model: in_period(complete[model], start, end)}
     first.update({n: complete[n] for n in complete if not exists(con, "travail", n)})   # une étape nouvelle calcule tout
     todo = plan(models, touched, known, first)
-    results = []
+    results, computed = [], []
     for name in order(models):
         kind = models[name]["materialisation"]
         if kind not in ("vue", "instantane") and not todo[name]:
@@ -49,8 +49,10 @@ def run(mode="incremental", model=None, start=None, end=None, run_date=None, dat
             continue
         rows = materialize(con, models[name], models[name]["sql"], todo.get(name), run_date or date.today(), mode == "full")   # 3.
         results.append((name, kind, todo.get(name, set()), rows))
-    if mode != "replay":
-        save_state(con)
+        if kind != "vue":
+            computed.append(name)
+    audit(con)                                                         # 7. contrôler, puis tout publier
+    publish(con, computed, keep_state=mode != "replay")
     con.close()
     return batches, results
 
