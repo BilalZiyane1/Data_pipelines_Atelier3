@@ -1,0 +1,22 @@
+# Le contract d'entree : ce que l'atelier 3 attend de l'atelier 2 et rien de plus
+
+[interface_observations]
+key = ["indicator","country","period"]
+
+[interface_observations.columns]
+indicator="VARCHAR"
+country="VARCHAR"
+period="DATE"
+value="DOUBLE"
+unit="VARCHAR"
+source="VARCHAR"
+batch_id="VARCHAR"
+
+[interface_batches]
+key=["batch_id"]
+
+[interface_batches.columns]
+batch_id ="VARCHAR"
+source="VARCHAR"
+published_at ="TIMESTAMP"
+rules_sha="VARCHAR"

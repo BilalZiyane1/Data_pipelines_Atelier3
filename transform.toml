@@ -1,0 +1,7 @@
+# Le pipeline de transformation : ce qu'il lit, où il écrit
+
+[input]
+database = "../../../Atelier2/atelier2_fourni/atelier2/var/clean.duckdb"     # la sortie de l'atelier 2, ouverte en lecture seule
+
+[output]
+database = "var/indicators.duckdb"
